@@ -39,13 +39,24 @@ function touchesCABA(geometry) {
   return ring.some(([lng, lat]) => lng >= CABA.W && lng <= CABA.E && lat >= CABA.S && lat <= CABA.N)
 }
 
+// Individual responses removed from the public map by hand (the polygon is
+// wrong for its barrio even though the barrio name is valid). Keyed by
+// Firestore doc id. Add the barrio + reason next to each one.
+const EXCLUDED_RESPONSE_IDS = new Set([
+  'wJehou90tlU5CFPHbq9q', // Caballito: oversized polygon (17.6 km², ~2.7x the median)
+  'ROX0d3mdy3fmarkq9vNj', // Flores: self-crossing, near-square outline
+])
+
 async function exportToGeoJSON() {
   const snapshot = await db.collection('responses').get()
   const features = []
   let orphans = 0
+  let excluded = 0
 
   snapshot.forEach(doc => {
     const data = doc.data()
+
+    if (EXCLUDED_RESPONSE_IDS.has(doc.id)) { excluded++; return }
 
     if (data.polygon) {
       try {
@@ -76,7 +87,7 @@ async function exportToGeoJSON() {
   }
 
   fs.writeFileSync('public/data/responses.geojson', JSON.stringify(geojson))
-  console.log(`✅ Exported ${features.length} features to public/data/responses.geojson (privacy-safe schema; dropped ${orphans} orphan polygons outside CABA)`)
+  console.log(`✅ Exported ${features.length} features to public/data/responses.geojson (privacy-safe schema; dropped ${orphans} orphan polygons outside CABA; excluded ${excluded} by id)`)
 }
 
 exportToGeoJSON()
